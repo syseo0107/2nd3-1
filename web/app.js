@@ -25,11 +25,55 @@ let controller = null;  // 만드는 중이면 값이 있다
 const pickedName = () => run.values.names?.[run.picked] ?? null;
 
 /** 요소를 만든다. 글은 항상 글자로만 넣어 AI 답에 HTML이 섞여도 실행되지 않게 한다. */
-function el(tag, props = {}, ...children) {
+function el(tag, { copy, ...props } = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
+  node.append(...(copy ? phrase(copy) : []), ...children);
   return node;
 }
+
+/* ---------- 줄바꿈 ---------- */
+// 뒷말과 붙어야 뜻이 통하는 한 글자 말. "더 / 순수한"처럼 갈라지지 않게 한다.
+const LEADS = new Set(["더", "덜", "안", "못", "잘", "다", "이", "그", "한", "두", "세", "새", "첫"]);
+const KEEP_MAX = 16;  // 이보다 길면 좁은 화면에서 넘칠 수 있어 묶지 않는다
+
+/** 띄어 쓴 두 말이 한 줄에 있어야 하는지 본다. */
+function glued(word, next, after = "") {
+  return LEADS.has(word.replace(/^[‘“'"(]/, ""))      // 더 순수하고
+    || (next === "수" && /^[있없]/.test(after))        // 선택할 수 있는
+    || (word === "수" && /^[있없]/.test(next))
+    || (/게$/.test(word) && next.startsWith("하"))      // 떠올리게 하는
+    || /^(주세요|않)/.test(next)                       // 눌러 주세요, 확인하지 않습니다
+    || /^\d+[,.)]*$/.test(next);                       // 로고 3
+}
+
+/** 글을 문장과 묶음으로 나눈 노드로 만든다. 글자는 그대로라 복사해도 달라지지 않는다. */
+function phrase(text, bySentence = true) {
+  const sentences = bySentence ? text.replace(/([.?!]|항목:) +/g, "$1\n").split("\n") : [text];
+  const nodes = sentences.map((sentence) => {
+    const words = sentence.split(" ");
+    const chunks = [];
+    let quoteEnd = -1;  // ‘소나무의 맑은 결’처럼 짧은 인용은 통째로 묶는다
+    words.forEach((word, i) => {
+      const inQuote = i <= quoteEnd;
+      if (!inQuote && /^[‘“]/.test(word)) {
+        const end = words.findIndex((other, j) => j >= i && /[’”]/.test(other));
+        if (end > i && words.slice(i, end + 1).join(" ").length <= KEEP_MAX) quoteEnd = end;
+      }
+      // 긴 글의 마지막 줄에 한 단어만 남지 않게 한다.
+      const last = !bySentence && i === words.length - 1;
+      if (i && (inQuote || last || glued(words[i - 1], word, words[i + 1]))) chunks.push(`${chunks.pop()} ${word}`);
+      else chunks.push(word);
+    });
+    const parts = chunks.flatMap((chunk, i) => {
+      // 20-30대, 자연·순수, 결’이라는: 띄어쓰기가 없어도 기호 뒤에서 줄이 바뀌는 말
+      const keep = chunk.length <= KEEP_MAX && (chunk.includes(" ") || /\d[-~]\d|·|[’”]./.test(chunk));
+      return [i ? " " : "", keep ? el("span", { className: "keep", textContent: chunk }) : chunk];
+    });
+    return sentences.length > 1 ? [el("span", { className: "s" }, ...parts)] : parts;
+  });
+  return nodes.flatMap((parts, i) => (i ? [" ", ...parts] : parts));
+}
+const write = (node, text) => node.replaceChildren(...(text ? phrase(text) : []));
 
 /* ---------- 입력 ---------- */
 const split = (text) => text.split(",").map((item) => item.trim()).filter(Boolean);
@@ -66,7 +110,7 @@ function hint(field) {
   const [pattern, message] = VAGUE[field];
   const words = field === "keywords" ? split($(field).value) : [$(field).value.trim()];
   const vague = words.length > 0 && words.every((word) => pattern.test(word));
-  $(`${field}-hint`).textContent = vague ? message : "";
+  write($(`${field}-hint`), vague ? message : "");
   $(`${field}-hint`).hidden = !vague;
 }
 
@@ -81,12 +125,12 @@ function replaceForm(brief, message) {
 
 function note(message, canUndo = false) {
   $("form-note").hidden = !message;
-  $("form-note-text").textContent = message;
+  write($("form-note-text"), message);
   $("undo").hidden = !canUndo;
 }
 
 function fieldError(field, message = "") {
-  $(`${field}-error`).textContent = message;
+  write($(`${field}-error`), message);
   $(`${field}-error`).hidden = !message;
   $(field).setAttribute("aria-invalid", String(Boolean(message)));
 }
@@ -113,7 +157,7 @@ function checkForm(brief) {
 /** 아래에 붙은 안내 띠의 문구를 바꾼다. 빈 문구면 띠를 닫는다. */
 function say(message, isError = false) {
   $("dock").hidden = !message;
-  $("status").textContent = message;
+  write($("status"), message);
   $("status").classList.toggle("error", isError);
 }
 
@@ -198,7 +242,7 @@ function busy(on) {
   clearInterval(timer);
   if (!on) return;
   const started = Date.now();
-  const tick = () => { $("elapsed").textContent = `${Math.floor((Date.now() - started) / 1000)}초 지남. 보통 20~40초 걸립니다.`; };
+  const tick = () => { write($("elapsed"), `${Math.floor((Date.now() - started) / 1000)}초 지남. 보통 20~40초.`); };
   tick();
   timer = setInterval(tick, 1000);
 }
@@ -406,9 +450,9 @@ function pending(key) {
   const state = run.states[key];
   if (state === "done") return null;
   if (state === "wait") return [el("p", { className: "wait", textContent: "만드는 중" })];
-  const nodes = [el("p", { className: "error", textContent: state })];
+  const nodes = [el("p", { className: "error", copy: state })];
   if (key === "names") {
-    nodes.push(el("p", { className: "muted", textContent: "이름 없이 만든 결과입니다. 이름을 넣으려면 위에서 만들기를 다시 눌러 주세요." }));
+    nodes.push(el("p", { className: "muted", copy: "이름 없이 만든 결과입니다. 이름을 넣으려면 위에서 만들기를 다시 눌러 주세요." }));
   } else {
     nodes.push(button(`retry-${key}`, "다시 만들기", () => retry([key]),
       { label: `${STEP_LABELS[key]} 다시 만들기`, className: "secondary", disabled: Boolean(controller) }));
@@ -446,7 +490,7 @@ function draw() {
   $("hero").style.setProperty("--on-brand", main ? ink(main) : "");
   $("hero-sub").textContent = name && name.english !== name.korean ? name.english : brief.industry;
   $("hero-name").textContent = name ? name.korean : states.names === "wait" ? "이름 짓는 중" : "이름 미정";
-  $("hero-slogan").textContent = values.slogans?.[0] ?? "";
+  write($("hero-slogan"), values.slogans?.[0]);
   $("hero-colors").replaceChildren(...(values.colors?.sub ?? []).map((color) => {
     const bar = el("i");
     bar.style.background = color.hex;
@@ -455,12 +499,12 @@ function draw() {
 
   show("names", "names", (names) => [el("ul", { className: "names" }, ...names.map((item, i) => el("li", {},
     el("div", {}, el("strong", { textContent: item.korean }), el("span", { textContent: item.english })),
-    el("p", { textContent: item.meaning }),
+    el("p", { copy: item.meaning }),
     ...nameAction(item, i)))),
-  ...(run.sample || brief.name ? [] : [el("p", { className: "help", textContent: "다른 이름을 고르면 컬러만 두고 새로 만듭니다. 만든 결과는 남습니다." })])]);
-  show("slogans", "slogans", (slogans) => [el("ul", {}, ...slogans.map((slogan, i) => el("li", {}, el("span", { textContent: slogan }),
+  ...(run.sample || brief.name ? [] : [el("p", { className: "help", copy: "다른 이름을 고르면 컬러만 두고 새로 만듭니다. 만든 결과는 남습니다." })])]);
+  show("slogans", "slogans", (slogans) => [el("ul", {}, ...slogans.map((slogan, i) => el("li", {}, el("span", { copy: slogan }),
     copyButton(`copy-slogan${i}`, slogan, `슬로건 ${i + 1} 복사`))))]);
-  show("story", "story", (story) => [el("p", { className: "body", textContent: story }),
+  show("story", "story", (story) => [el("p", { className: "body" }, ...phrase(story, false)),
     el("div", { className: "row" }, el("span", { className: "help", textContent: `${[...story].length}자` }), copyButton("copy-story", story, "브랜드 스토리 복사"))]);
   show("colors", "colors", showColors);
   $("logos").replaceChildren(...LOGOS.map(showLogo));
@@ -525,8 +569,8 @@ function showColors(colors) {
   }));
   list.style.setProperty("--subs", colors.sub.length);
   const save = button("save-colors", "PNG 저장", async () => download(await drawPalette(colors), "color_palette.png"), { label: "컬러 팔레트 PNG 저장" });
-  const tip = run.old?.colors ? [el("p", { className: "help", textContent: "로고의 컬러는 바뀌지 않습니다. 맞추려면 로고를 다시 만들어 주세요." })] : [];
-  return [list, el("ul", { className: "reasons" }, ...palette(colors).map(([, color]) => el("li", { textContent: `${color.name}: ${color.reason}` }))), ...tip, save];
+  const tip = run.old?.colors ? [el("p", { className: "help", copy: "로고의 컬러는 바뀌지 않습니다. 맞추려면 로고를 다시 만들어 주세요." })] : [];
+  return [list, el("ul", { className: "reasons" }, ...palette(colors).map(([, color]) => el("li", { copy: `${color.name}: ${color.reason}` }))), ...tip, save];
 }
 
 const urls = new Map();
@@ -546,10 +590,10 @@ function showAnalysis(analysis) {
   const facts = [["인상", "position"], ["강점", "strength"], ["빈틈", "gap"]];
   return [
     el("div", { className: "rivals" }, ...analysis.competitors.map((rival) => el("div", {}, el("h4", { textContent: rival.name }),
-      el("dl", {}, ...facts.flatMap(([label, field]) => [el("dt", { textContent: label }), el("dd", { textContent: rival[field] })]))))),
+      el("dl", {}, ...facts.flatMap(([label, field]) => [el("dt", { textContent: label }), el("dd", { copy: rival[field] })]))))),
     el("h4", { textContent: "차별화" }),
-    el("ol", { className: "points" }, ...analysis.differentiation.map((point) => el("li", { textContent: point }))),
-    el("p", { className: "help", textContent: "웹 검색 없이 썼습니다. 사실을 확인해 주세요." }),
+    el("ol", { className: "points" }, ...analysis.differentiation.map((point) => el("li", { copy: point }))),
+    el("p", { className: "help", copy: "웹 검색 없이 썼습니다. 사실을 확인해 주세요." }),
   ];
 }
 
