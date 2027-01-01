@@ -11,7 +11,8 @@ from pathlib import Path
 from .errors import AppError
 
 ROOT = Path(__file__).resolve().parent.parent
-ENV_KEYS = {"text": "AI_API_KEY", "image": "GEMINI_API_KEY"}
+ENV_KEY = "AI_API_KEY"
+KEY_HELP = f"환경변수 {ENV_KEY} 또는 config.json의 api_key를 확인해 주세요."
 
 
 def _read(path: Path) -> dict:
@@ -29,18 +30,13 @@ def _read(path: Path) -> dict:
 def load_config(root: Path = ROOT) -> dict:
     config = _read(root / "config.example.json")
     if (root / "config.json").exists():
-        for name, value in _read(root / "config.json").items():
-            if isinstance(value, dict) and isinstance(config.get(name), dict):
-                config[name].update(value)
-            else:
-                config[name] = value
+        config.update(_read(root / "config.json"))
 
-    for section, env_name in ENV_KEYS.items():
-        key = os.environ.get(env_name, "").strip() or str(config[section]["api_key"] or "").strip()
-        # HTTP 헤더에는 영문, 숫자, 기호만 넣을 수 있다.
-        if not key.isascii():
-            raise AppError(f"{env_name} 값에 한글이 섞여 있습니다. 발급받은 키를 그대로 넣어 주세요.")
-        config[section]["api_key"] = key
-    if config["image"]["count"] not in (2, 3):
-        raise AppError("설정의 image.count는 2 또는 3이어야 합니다.")
+    key = os.environ.get(ENV_KEY, "").strip() or str(config["api_key"] or "").strip()
+    # HTTP 헤더에는 영문, 숫자, 기호만 넣을 수 있다.
+    if not key.isascii():
+        raise AppError("API 키에 한글이 섞여 있습니다. 발급받은 키를 그대로 넣어 주세요.")
+    config["api_key"] = key
+    if config["logo_count"] not in (2, 3):
+        raise AppError("설정의 logo_count는 2 또는 3이어야 합니다.")
     return config

@@ -81,14 +81,14 @@ async function post(path, body, signal) {
   }
 }
 
-/** Gemini 응답에서 이미지를 꺼내 PNG로 바꾼다. JPEG로 올 때도 있다. */
+/** 응답에서 이미지를 꺼내 PNG로 만든다. 모델에 따라 JPEG로 올 수도 있다. */
 async function readLogo(data) {
-  const candidate = data.candidates?.[0];
-  const image = candidate?.content?.parts?.find((part) => part.inlineData)?.inlineData;
-  if (!image) throw new ServerError(`이미지 API가 이미지를 주지 않았습니다. (${candidate?.finishReason ?? "이유 없음"})`);
-  const bytes = Uint8Array.from(atob(image.data), (char) => char.charCodeAt(0));
-  const blob = new Blob([bytes], { type: image.mimeType });
-  return image.mimeType === "image/png" ? blob : toPng(blob);
+  const image = data.result?.images?.[0]?.b64_json;
+  if (!image) throw new ServerError("이미지 API 응답에 이미지가 없습니다.");
+  const bytes = Uint8Array.from(atob(image), (char) => char.charCodeAt(0));
+  const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
+  const blob = new Blob([bytes], { type: isPng ? "image/png" : "image/jpeg" });
+  return isPng ? blob : toPng(blob);
 }
 
 async function toPng(blob) {
@@ -388,7 +388,7 @@ $("file").addEventListener("change", async () => {
 $("sample").addEventListener("click", async () => {
   try {
     const sample = await (await fetch("sample/sample.json")).json();
-    for (const i of [1, 2, 3]) sample.values[`logo${i}`] = await (await fetch(`sample/logo_0${i}.svg`)).blob();
+    for (const i of [1, 2, 3]) sample.values[`logo${i}`] = await (await fetch(`sample/logo_0${i}.png`)).blob();
     run = { ...sample, sample: true, states: Object.fromEntries(STEPS.map((key) => [key, "done"])) };
     say("");
     render();

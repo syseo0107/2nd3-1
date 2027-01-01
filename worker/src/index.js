@@ -5,7 +5,7 @@ import { BadAnswer, TASKS, logoPrompt, parseJson, readInput, textPrompt } from "
 const SYSTEM = "너는 한국 시장을 잘 아는 브랜드 전략가다. 설명 없이 JSON 객체 하나로만 답한다.";
 const ATTEMPTS = 3;
 const MAX_BODY = 20_000;
-const SECRETS = ["AI_API_KEY", "GEMINI_API_KEY", "ACCESS_CODE"];
+const SECRETS = ["AI_API_KEY", "ACCESS_CODE"];
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -20,12 +20,12 @@ async function sameText(a, b) {
   return crypto.subtle.timingSafeEqual(x, y);
 }
 
-async function callAPI(label, url, headers, body) {
+async function callAPI(env, label, path, body) {
   let response;
   try {
-    response = await fetch(url, {
+    response = await fetch(env.AI_BASE_URL + path, {
       method: "POST",
-      headers: { ...headers, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${env.AI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(120_000),
     });
@@ -34,14 +34,10 @@ async function callAPI(label, url, headers, body) {
     throw new Failure(`${label} API에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요.`);
   }
   if (response.ok) return response;
-  const detail = (await response.text()).slice(0, 500);
-  console.error(label, response.status, detail);
+  console.error(label, response.status, (await response.text()).slice(0, 500));
   const { status } = response;
-  // Gemini는 잘못된 키에 401이 아니라 400(API_KEY_INVALID)으로 답한다.
-  if (status === 401 || status === 403 || detail.includes("API_KEY_INVALID")) {
-    throw new Failure(`서버에 넣은 ${label} API 키가 잘못됐거나 권한이 없습니다.`);
-  }
-  if (status === 402 || status === 429) throw new Failure(`${label} API 사용 한도를 넘었거나 결제가 필요합니다.`);
+  if (status === 401 || status === 403) throw new Failure(`서버에 넣은 API 키가 잘못됐거나 ${label} API를 쓸 권한이 없습니다.`);
+  if (status === 402 || status === 429) throw new Failure(`${label} API 사용 한도를 넘었거나 요청이 몰렸습니다.`);
   throw new Failure(`${label} API가 응답하지 않았습니다. (HTTP ${status})`);
 }
 
@@ -53,8 +49,7 @@ async function write(env, task, input) {
   for (let i = 0; i < ATTEMPTS; i++) {
     let answer;
     try {
-      const response = await callAPI("텍스트", `${env.AI_BASE_URL}/chat/completions`,
-        { Authorization: `Bearer ${env.AI_API_KEY}` }, { model: env.AI_MODEL, messages });
+      const response = await callAPI(env, "텍스트", "/v1/chat/completions", { model: env.AI_MODEL, messages });
       answer = (await response.json().catch(() => null))?.choices?.[0]?.message?.content ?? "";
     } catch (error) {
       if (usable !== undefined) return usable;
@@ -76,12 +71,8 @@ async function write(env, task, input) {
 
 /** 이미지 응답은 크기가 커서 서버에서 풀지 않고 그대로 흘려보낸다. 브라우저가 이미지를 꺼낸다. */
 async function draw(env, input, index) {
-  const response = await callAPI("이미지", `${env.IMAGE_BASE_URL}/models/${env.IMAGE_MODEL}:generateContent`,
-    { "x-goog-api-key": env.GEMINI_API_KEY },
-    {
-      contents: [{ parts: [{ text: logoPrompt(input, index) }] }],
-      generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "1:1" } },
-    });
+  const response = await callAPI(env, "이미지", "/api/v1/images",
+    { model: env.IMAGE_MODEL, prompt: logoPrompt(input, index), size: "1024x1024", response_format: "b64_json" });
   return new Response(response.body, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
 
@@ -105,8 +96,7 @@ async function handle(request, env) {
   if (!(await sameText(code, env.ACCESS_CODE))) throw new Failure("접속 암호가 다릅니다.", 401);
   if (path === "login") return json({ ok: true, models });
 
-  const key = logo ? "GEMINI_API_KEY" : "AI_API_KEY";
-  if (!env[key]) throw new Failure(`서버에 ${logo ? "이미지" : "텍스트"} API 키(${key})가 아직 없습니다.`, 500);
+  if (!env.AI_API_KEY) throw new Failure("서버에 API 키(AI_API_KEY)가 아직 없습니다.", 500);
   if (Number(request.headers.get("Content-Length")) > MAX_BODY) throw new Failure("보낸 내용이 너무 깁니다.", 413);
   const input = readInput(await request.json().catch(() => null));
   if (!input) throw new Failure("브리프를 확인해 주세요. 필수 항목이 비었거나 내용이 너무 깁니다.", 400);

@@ -6,9 +6,9 @@ from datetime import datetime
 from pathlib import Path
 
 from brand_app import generators, images
-from brand_app.api import APIClient, key_help
+from brand_app.api import APIClient
 from brand_app.brief import load_brief
-from brand_app.config import load_config
+from brand_app.config import KEY_HELP, load_config
 from brand_app.errors import APIError, AppError
 
 DEFAULT_OUTPUT = "./output"
@@ -113,7 +113,7 @@ def generate(brief: dict, folder: Path, config: dict) -> dict:
 
     print("\n[5/5] 로고 시안 생성 중...")
     logos = []
-    for index in range(config["image"]["count"]):
+    for index in range(config["logo_count"]):
         file = run.attempt(f"[5/5] 로고 시안 {index + 1}", lambda: draw_logo(index))
         if file:
             logos.append(file)
@@ -127,7 +127,7 @@ def generate(brief: dict, folder: Path, config: dict) -> dict:
 
     return {
         "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "models": {"text": config["text"]["model"], "image": config["image"]["model"]},
+        "models": {"text": config["text_model"], "image": config["image_model"]},
         "brief": brief,
         "names": names,
         "selected_name": name,
@@ -144,12 +144,8 @@ def main() -> int:
     print("🎨 AI 브랜드 아이덴티티 생성기\n")
     try:
         config = load_config()
-        missing = [section for section in ("text", "image") if not config[section]["api_key"]]
-        if len(missing) == 2:
-            raise AppError("API 키가 없습니다.\n  - 텍스트: " + key_help("text") + "\n  - 이미지: " + key_help("image"))
-        if missing:
-            label, skipped = {"text": ("텍스트", "이름, 슬로건, 스토리, 컬러"), "image": ("이미지", "로고")}[missing[0]]
-            print(f"⚠️ {label} API 키가 없어 {skipped} 단계는 실패합니다. {key_help(missing[0])}\n")
+        if not config["api_key"]:
+            raise AppError(f"API 키가 없습니다. {KEY_HELP}")
         brief = ask_brief()
         folder = ask_output()
         keep_previous(folder)

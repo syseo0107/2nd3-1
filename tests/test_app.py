@@ -46,11 +46,11 @@ def image_reply():
     buffer = io.BytesIO()
     Image.new("RGB", (32, 32), "green").save(buffer, "JPEG")
     data = base64.b64encode(buffer.getvalue()).decode()
-    return Reply(200, {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/jpeg", "data": data}}]}}]})
+    return Reply(200, {"result": {"images": [{"b64_json": data}]}})
 
 
 def fake_post(url, json, headers, timeout):
-    if "generateContent" in url:
+    if url.endswith("/images"):
         return image_reply()
     prompt = json["messages"][1]["content"]
     return text_reply(next(answer for word, answer in ANSWERS.items() if word in prompt))
@@ -60,8 +60,7 @@ def fake_post(url, json, headers, timeout):
 def setup(monkeypatch, tmp_path):
     monkeypatch.setattr(api.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(requests, "post", fake_post)
-    monkeypatch.setenv("AI_API_KEY", "text-key")
-    monkeypatch.setenv("GEMINI_API_KEY", "image-key")
+    monkeypatch.setenv("AI_API_KEY", "secret-key")
     (tmp_path / "brief.json").write_text(json.dumps(BRIEF, ensure_ascii=False), encoding="utf-8")
 
 
@@ -86,12 +85,12 @@ def test_full_run_saves_everything(monkeypatch, tmp_path):
     for name in ["color_palette.png", *result["files"]["logos"]]:
         with Image.open(tmp_path / "out" / name) as image:
             assert image.format == "PNG"
-    assert "text-key" not in json.dumps(result) and "image-key" not in json.dumps(result)
+    assert "secret-key" not in json.dumps(result)
 
 
 def test_failed_step_does_not_stop_the_rest(monkeypatch, tmp_path, capsys):
     def post(url, json, headers, timeout):
-        if "generateContent" not in url and "이름 후보" in json["messages"][1]["content"]:
+        if not url.endswith("/images") and "이름 후보" in json["messages"][1]["content"]:
             return Reply(500, {})
         return fake_post(url, json, headers, timeout)
 
@@ -111,24 +110,18 @@ def test_connection_error_is_reported(monkeypatch, tmp_path):
     assert code == 1 and len(result["errors"]) == 8
 
 
-@pytest.mark.parametrize("status, data", [(401, {}), (400, {"error": {"details": [{"reason": "API_KEY_INVALID"}]}})])
-def test_wrong_key_message(monkeypatch, tmp_path, capsys, status, data):
-    monkeypatch.setattr(requests, "post", lambda *args, **kwargs: Reply(status, data))
+def test_wrong_key_message(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(requests, "post", lambda *args, **kwargs: Reply(401, {}))
     run(monkeypatch, tmp_path)
     out = capsys.readouterr().out
-    assert "AI_API_KEY" in out and "GEMINI_API_KEY" in out and "잘못됐거나" in out
+    assert "API 키가 잘못됐거나" in out and "AI_API_KEY" in out
 
 
-def test_missing_keys(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(config, "ENV_KEYS", {"text": "NO_TEXT", "image": "NO_IMAGE"})
+def test_missing_key(monkeypatch, tmp_path, capsys):
     example = json.loads((config.ROOT / "config.example.json").read_text(encoding="utf-8"))
     monkeypatch.setattr(brand_generator, "load_config", lambda: example)
     assert run(monkeypatch, tmp_path) == (1, None)
     assert "API 키가 없습니다" in capsys.readouterr().out
-
-    example["text"]["api_key"] = "text-key"
-    code, result = run(monkeypatch, tmp_path)
-    assert code == 1 and result["names"] and result["files"]["logos"] == []
 
 
 def test_asks_again_for_bad_path_and_uses_default_folder(monkeypatch, tmp_path):
