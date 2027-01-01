@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="브랜드 브리프를 적으면 이름, 슬로건, 스토리, 컬러, 로고 시안을 한 화면에 만들어 줍니다.">
+<meta name="description" content="브리프로 이름, 슬로건, 스토리, 컬러, 로고를 만듭니다.">
 <meta property="og:title" content="브랜드 아이덴티티 생성기">
-<meta property="og:description" content="브랜드 브리프를 적으면 이름, 슬로건, 스토리, 컬러, 로고 시안을 한 화면에 만들어 줍니다.">
+<meta property="og:description" content="브리프로 이름, 슬로건, 스토리, 컬러, 로고를 만듭니다.">
 <title>브랜드 아이덴티티 생성기</title>
 <link rel="icon" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
@@ -16,11 +16,11 @@
 <main>
   <header>
     <h1>브랜드 아이덴티티 생성기</h1>
-    <p>브리프를 적으면 이름, 슬로건, 스토리, 컬러, 로고 시안을 만듭니다.</p>
-    <button type="button" id="sample" class="secondary">예시 결과 보기</button>
-    <span class="help">암호가 필요 없습니다.</span>
+    <p>브리프로 이름, 슬로건, 스토리, 컬러, 로고를 만듭니다.</p>
+    <button type="button" id="sample" class="secondary">예시 보기</button>
+    <span class="help">암호 없이 볼 수 있습니다.</span>
   </header>
-  <noscript><p class="notice">이 페이지는 자바스크립트를 켜야 쓸 수 있습니다.</p></noscript>
+  <noscript><p class="notice">자바스크립트를 켜야 합니다.</p></noscript>
 
   <section id="past" aria-label="지난 결과" hidden>
     <h2>지난 결과</h2>
@@ -31,10 +31,10 @@
   <form id="form" novalidate>
     <!-- 만드는 동안에는 fieldset을 통째로 잠가 값이 중간에 바뀌지 않게 한다. -->
     <fieldset id="fields">
-      <legend>브랜드 브리프</legend>
+      <legend>브리프</legend>
       <div class="tools">
-        <button type="button" id="fill" class="link">예시 브리프 넣기</button>
-        <label class="link file">JSON 파일 불러오기<input id="file" type="file" accept=".json,application/json"></label>
+        <button type="button" id="fill" class="link">예시 넣기</button>
+        <label class="link file">JSON 불러오기<input id="file" type="file" accept=".json,application/json"></label>
       </div>
       <p id="form-note" class="notice" role="status" hidden><span id="form-note-text"></span> <button type="button" id="undo" class="link" hidden>되돌리기</button></p>
       <div class="grid">
@@ -43,38 +43,40 @@
         <div><label for="target">타겟 <em>필수</em></label>
           <input id="target" maxlength="200" placeholder="예: 20-30대 여성" aria-describedby="target-error target-hint"><p id="target-error" class="field-error" hidden></p><p id="target-hint" class="help" role="status" hidden></p></div>
         <div><label for="keywords">키워드 <em>필수</em></label>
-          <input id="keywords" maxlength="300" placeholder="쉼표로 나눠 적기. 예: 자연, 순수, 건강" aria-describedby="keywords-error keywords-hint"><p id="keywords-error" class="field-error" hidden></p><p id="keywords-hint" class="help" role="status" hidden></p></div>
+          <input id="keywords" maxlength="300" placeholder="쉼표로 구분. 예: 자연, 순수" aria-describedby="keywords-error keywords-hint"><p id="keywords-error" class="field-error" hidden></p><p id="keywords-hint" class="help" role="status" hidden></p></div>
         <div><label for="code">접속 암호 <em>필수</em></label>
           <input id="code" type="password" autocomplete="current-password" aria-describedby="code-error code-help"><p id="code-error" class="field-error" hidden></p>
-          <p id="code-help" class="help">AI 사용량을 지키려고 둔 암호로, 이 페이지를 만든 사람에게 받습니다. 맞는 암호는 이 브라우저가 기억합니다. 암호가 없으면 <button type="button" id="sample-link" class="link inline">예시 결과</button>를 볼 수 있습니다.
-            <button type="button" id="forget" class="link" hidden>기억한 암호 지우기</button></p></div>
+          <p id="code-help" class="help">페이지를 만든 사람에게 받습니다. 이 브라우저에 저장됩니다. 암호가 없으면 <button type="button" id="sample-link" class="link inline">예시</button>를 볼 수 있습니다.
+            <button type="button" id="forget" class="link" hidden>암호 지우기</button></p></div>
       </div>
       <!-- 휴대폰에서는 접어 두어 만들기 버튼이 가까이 오게 한다. 값이 들어 있으면 app.js가 펼친다. -->
       <details id="more" open>
-        <summary>더 적기 <span class="muted">정해 둔 이름, 톤앤매너, 경쟁사, 추가 요청사항</span></summary>
+        <summary>선택 항목 <span class="muted">이름, 톤앤매너, 경쟁사, 요청사항</span></summary>
         <div class="grid">
           <div><label for="name">정해 둔 이름</label>
-            <input id="name" maxlength="40" placeholder="있으면 적기. 예: 달콩쿠키" aria-describedby="name-error name-help"><p id="name-error" class="field-error" hidden></p>
-            <p id="name-help" class="help">적으면 이름을 새로 짓지 않고 이 이름으로 만듭니다.</p></div>
-          <div><label for="name_english">정해 둔 이름의 영문 표기</label>
-            <input id="name_english" maxlength="40" placeholder="로고에 들어갑니다. 예: Dalkong Cookie" aria-describedby="name_english-error"><p id="name_english-error" class="field-error" hidden></p></div>
+            <input id="name" maxlength="40" placeholder="예: 달콩쿠키" aria-describedby="name-error name-help"><p id="name-error" class="field-error" hidden></p>
+            <p id="name-help" class="help">적으면 이름을 새로 짓지 않습니다.</p></div>
+          <div><label for="name_english">영문 표기</label>
+            <input id="name_english" maxlength="40" placeholder="예: Dalkong Cookie" aria-describedby="name_english-error name_english-help"><p id="name_english-error" class="field-error" hidden></p>
+            <p id="name_english-help" class="help">로고에 들어갑니다.</p></div>
           <div><label for="tone">톤앤매너</label>
             <input id="tone" maxlength="200" placeholder="예: 따뜻하고 신뢰감 있는"></div>
           <div><label for="competitors">경쟁사</label>
-            <input id="competitors" maxlength="300" placeholder="적으면 경쟁사 분석도 합니다. 쉼표로 구분" aria-describedby="competitors-error"><p id="competitors-error" class="field-error" hidden></p></div>
-          <div><label for="notes">추가 요청사항</label>
-            <input id="notes" maxlength="500" placeholder="예: 이름은 짧고 발음하기 쉽게"></div>
+            <input id="competitors" maxlength="300" placeholder="예: 이니스프리, 아로마티카" aria-describedby="competitors-error competitors-help"><p id="competitors-error" class="field-error" hidden></p>
+            <p id="competitors-help" class="help">적으면 경쟁사를 분석합니다.</p></div>
+          <div><label for="notes">요청사항</label>
+            <input id="notes" maxlength="500" placeholder="예: 이름은 두 글자로"></div>
         </div>
       </details>
     </fieldset>
     <div class="actions">
-      <button id="submit">브랜드 만들기</button>
+      <button id="submit">만들기</button>
     </div>
   </form>
 
   <div id="result" hidden>
-    <p id="sample-note" class="notice" hidden>예시 브리프(친환경 화장품)로 실제 AI를 실행한 결과입니다.
-      <button type="button" id="back" class="link" hidden>내 결과로 돌아가기</button></p>
+    <p id="sample-note" class="notice" hidden>친환경 화장품 브리프로 AI가 만든 예시입니다.
+      <button type="button" id="back" class="link" hidden>내 결과 보기</button></p>
     <section id="hero">
       <p id="hero-sub"></p>
       <h2 id="hero-name" tabindex="-1"></h2>
@@ -86,22 +88,22 @@
       <nav aria-label="결과 항목"><a href="#s-names">이름</a><a href="#s-logos">로고</a><a href="#s-colors">컬러</a><a href="#s-slogans">슬로건</a><a href="#s-story">스토리</a><a href="#s-competitors">경쟁사</a></nav>
       <button type="button" id="save-all" aria-label="전체 저장"><span>전체 </span>저장</button>
     </div>
-    <p id="stale" class="notice" role="status" hidden>위에 적은 브리프와 다른 내용으로 만든 결과입니다.</p>
-    <details id="made-from"><summary>이 결과를 만든 브리프</summary><div id="brief"></div></details>
+    <p id="stale" class="notice" role="status" hidden>지금 적힌 브리프로 만든 결과가 아닙니다.</p>
+    <details id="made-from"><summary>사용한 브리프</summary><div id="brief"></div></details>
     <section id="s-names"><h3 tabindex="-1">이름 후보</h3><div id="names"></div></section>
-    <section id="s-logos"><h3 tabindex="-1">로고 시안</h3><div id="logos" class="logos"></div></section>
-    <section id="s-colors"><h3 tabindex="-1">컬러 팔레트</h3><div id="colors"></div></section>
+    <section id="s-logos"><h3 tabindex="-1">로고</h3><div id="logos" class="logos"></div></section>
+    <section id="s-colors"><h3 tabindex="-1">컬러</h3><div id="colors"></div></section>
     <div class="pair">
       <section id="s-slogans"><h3 tabindex="-1">슬로건</h3><div id="slogans"></div></section>
-      <section id="s-story"><h3 tabindex="-1">브랜드 스토리</h3><div id="story"></div></section>
+      <section id="s-story"><h3 tabindex="-1">스토리</h3><div id="story"></div></section>
     </div>
     <section id="s-competitors"><h3 tabindex="-1">경쟁사 분석</h3><div id="analysis"></div></section>
   </div>
 
   <footer>
-    <p>모든 결과는 AI가 만든 시안입니다. 상표 등록 여부는 확인하지 않습니다.</p>
-    <p>브리프는 생성을 위해 AI 서버로 보냅니다. 이 페이지의 서버는 결과를 저장하지 않으며, 적던 브리프와 최근 결과 10개는 이 브라우저에만 남습니다.</p>
-    <p><a href="https://github.com/syseo0107/2nd3-1">GitHub에서 코드 보기</a></p>
+    <p>AI가 만든 시안입니다. 상표 등록 여부는 확인하지 않습니다.</p>
+    <p>브리프는 AI 서버로 보냅니다. 브리프와 최근 결과 10개는 이 브라우저에만 저장합니다.</p>
+    <p><a href="https://github.com/syseo0107/2nd3-1">GitHub 코드</a></p>
   </footer>
 </main>
 <!-- 만드는 동안과 끝난 뒤의 안내. 화면 어디에 있든 보이게 아래에 붙인다. -->

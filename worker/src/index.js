@@ -36,8 +36,8 @@ async function callAPI(env, label, path, body) {
   if (response.ok) return response;
   console.error(label, response.status, (await response.text()).slice(0, 500));
   const { status } = response;
-  if (status === 401 || status === 403) throw new Failure(`서버에 넣은 API 키가 잘못됐거나 ${label} API를 쓸 권한이 없습니다.`);
-  if (status === 402 || status === 429) throw new Failure(`${label} API 사용 한도를 넘었거나 요청이 몰렸습니다.`);
+  if (status === 401 || status === 403) throw new Failure(`API 키가 잘못됐거나 ${label} API 권한이 없습니다.`);
+  if (status === 402 || status === 429) throw new Failure(`${label} API 한도를 넘었거나 요청이 몰렸습니다.`);
   throw new Failure(`${label} API가 응답하지 않았습니다. (HTTP ${status})`);
 }
 
@@ -66,7 +66,7 @@ async function write(env, task, input) {
       { role: "user", content: `조건에 맞지 않습니다: ${problem} 고쳐서 전체 JSON을 다시 답해 주세요.` });
   }
   if (usable !== undefined) return usable;
-  throw new Failure(`AI가 ${ATTEMPTS}번 모두 조건에 맞지 않는 답을 했습니다. (${problem})`);
+  throw new Failure(`AI의 답이 ${ATTEMPTS}번 모두 조건에 맞지 않았습니다. (${problem})`);
 }
 
 /** 이미지 응답은 크기가 커서 서버에서 풀지 않고 그대로 흘려보낸다. 브라우저가 이미지를 꺼낸다. */
@@ -85,7 +85,7 @@ async function handle(request, env) {
   const task = Object.hasOwn(TASKS, path) ? TASKS[path] : null;
   if (!logo && !task && path !== "login") throw new Failure("없는 주소입니다.", 404);
   if (request.method !== "POST") throw new Failure("POST로 요청해 주세요.", 405);
-  if (!env.ACCESS_CODE) throw new Failure("서버에 접속 암호(ACCESS_CODE)가 아직 없습니다.", 500);
+  if (!env.ACCESS_CODE) throw new Failure("서버에 접속 암호(ACCESS_CODE)가 없습니다.", 500);
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
   if (!(await env.LIMITER.limit({ key: ip })).success) throw new Failure("요청이 너무 많습니다. 1분 뒤 다시 해 주세요.", 429);
@@ -93,13 +93,13 @@ async function handle(request, env) {
   try {
     code = decodeURIComponent((request.headers.get("Authorization") ?? "").replace(/^Bearer /, ""));
   } catch { /* 잘못된 글자는 틀린 암호로 본다 */ }
-  if (!(await sameText(code, env.ACCESS_CODE))) throw new Failure("접속 암호가 다릅니다.", 401);
+  if (!(await sameText(code, env.ACCESS_CODE))) throw new Failure("암호가 다릅니다.", 401);
   if (path === "login") return json({ ok: true, models });
 
-  if (!env.AI_API_KEY) throw new Failure("서버에 API 키(AI_API_KEY)가 아직 없습니다.", 500);
+  if (!env.AI_API_KEY) throw new Failure("서버에 API 키(AI_API_KEY)가 없습니다.", 500);
   if (Number(request.headers.get("Content-Length")) > MAX_BODY) throw new Failure("보낸 내용이 너무 깁니다.", 413);
   const input = readInput(await request.json().catch(() => null));
-  if (!input) throw new Failure("브리프를 확인해 주세요. 필수 항목이 비었거나 내용이 너무 깁니다.", 400);
+  if (!input) throw new Failure("브리프의 필수 항목이 비었거나 내용이 깁니다.", 400);
   if (logo) return draw(env, input, logo[1] - 1);
   if (path === "competitors" && !input.brief.competitors.length) throw new Failure("경쟁사를 적어 주세요.", 400);
   return json({ value: await write(env, task, input) });
