@@ -1,4 +1,6 @@
 // 브리프를 받아 서버에 단계별로 요청하고, 끝나는 것부터 화면에 보여 준다.
+import { makeZip } from "./zip.js";
+
 const $ = (id) => document.getElementById(id);
 const FIELDS = ["industry", "target", "keywords", "tone", "competitors", "notes"];
 const LISTS = ["keywords", "competitors"];
@@ -9,9 +11,14 @@ const EXAMPLE = {
   tone: "따뜻하고 신뢰감 있는", competitors: ["이니스프리", "아로마티카"], notes: "이름은 짧고 발음하기 쉽게",
 };
 
+const STEP_LABELS = { names: "이름", slogans: "슬로건", story: "스토리", colors: "컬러", logo1: "로고 1", logo2: "로고 2", logo3: "로고 3", competitors: "경쟁사 분석" };
+
 // run: 지금 화면의 결과. values에는 단계별 결과, states에는 wait, done, 오류 문구 중 하나가 들어간다.
+// picked는 고른 이름의 순서, versions는 이름마다 만들어 둔 { values, states } 묶음이다.
 let run = null;
-let controller = null;
+let mine = null;        // 예시를 보는 동안 맡아 두는 내 결과
+let controller = null;  // 만드는 중이면 값이 있다
+const pickedName = () => run.values.names?.[run.picked] ?? null;
 
 /** 요소를 만든다. 글은 항상 글자로만 넣어 AI 답에 HTML이 섞여도 실행되지 않게 한다. */
 function el(tag, props = {}, ...children) {
@@ -28,7 +35,26 @@ function readForm() {
 }
 
 function writeForm(brief) {
-  for (const field of FIELDS) $(field).value = [brief[field] ?? ""].flat().join(", ");
+  for (const field of FIELDS) {
+    $(field).value = [brief[field] ?? ""].flat().join(", ");
+    if ($(field).value && $(`${field}-error`)) fieldError(field);
+  }
+  if ($("tone").value || $("competitors").value || $("notes").value) $("more").open = true;
+}
+
+/** 적어 둔 내용을 통째로 바꿀 때는 되돌릴 수 있게 한다. */
+let before = null;
+function replaceForm(brief, message) {
+  const old = readForm();
+  writeForm(brief);
+  before = Object.values(old).some((value) => value.length) && JSON.stringify(old) !== JSON.stringify(readForm()) ? old : null;
+  note(message, Boolean(before));
+}
+
+function note(message, canUndo = false) {
+  $("form-note").hidden = !message;
+  $("form-note-text").textContent = message;
+  $("undo").hidden = !canUndo;
 }
 
 function fieldError(field, message = "") {
@@ -48,11 +74,14 @@ function checkForm(brief) {
   };
   for (const [field, message] of Object.entries(errors)) fieldError(field, message);
   const first = Object.keys(errors).find((field) => errors[field]);
+  if (errors.competitors) $("more").open = true;
   if (first) $(first).focus();
   return !first;
 }
 
+/** 아래에 붙은 안내 띠의 문구를 바꾼다. 빈 문구면 띠를 닫는다. */
 function say(message, isError = false) {
+  $("dock").hidden = !message;
   $("status").textContent = message;
   $("status").classList.toggle("error", isError);
 }
@@ -111,26 +140,48 @@ const canvasBlob = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, "
 
 /* ---------- 실행 ---------- */
 async function step(key, signal) {
-  const target = run;
-  target.states[key] = "wait";
+  const { brief, values, states } = run;
+  const body = { brief, name: pickedName(), colors: values.colors ?? null };
+  states[key] = "wait";
   render();
-  const { brief, values } = target;
-  const body = { brief, name: values.names?.[0] ?? null, colors: values.colors ?? null };
   try {
     const logo = key.startsWith("logo");
     const data = await post(logo ? `logo/${key.at(-1)}` : key, body, signal);
-    target.values[key] = logo ? await readLogo(data) : data.value;
-    target.states[key] = "done";
+    values[key] = logo ? await readLogo(data) : data.value;
+    states[key] = "done";
   } catch (error) {
-    target.states[key] = signal.aborted ? "취소했습니다." : error.message;
+    states[key] = signal.aborted ? "취소했습니다." : error.message;
   }
   render();
 }
 
+let timer = 0;
 function busy(on) {
   $("fields").disabled = on;
-  for (const id of ["submit", "sample"]) $(id).hidden = on;
-  $("cancel").hidden = !on;
+  for (const id of ["submit", "sample", "back"]) $(id).disabled = on;
+  for (const id of ["cancel", "progress", "elapsed"]) $(id).hidden = !on;
+  $("close").hidden = on;
+  $("retry-all").hidden = true;
+  clearInterval(timer);
+  if (!on) return;
+  const started = Date.now();
+  const tick = () => { $("elapsed").textContent = `${Math.floor((Date.now() - started) / 1000)}초 지남, 보통 20~40초 걸립니다`; };
+  tick();
+  timer = setInterval(tick, 1000);
+}
+
+const failures = () => Object.keys(run.states).filter((key) => run.states[key] !== "done" && run.states[key] !== "wait");
+
+/** 지금 무엇을 만드는지와 몇 개가 끝났는지 알린다. */
+function showProgress() {
+  if (!controller || !run) return;
+  const keys = Object.keys(run.states);
+  const waiting = keys.filter((key) => run.states[key] === "wait");
+  if (!waiting.length) return;
+  const message = waiting.includes("names") ? "이름을 짓고 있습니다"
+    : waiting.some((key) => key.startsWith("logo")) ? "이름에 맞춰 로고와 글을 만들고 있습니다" : "글을 쓰고 있습니다";
+  $("progress").value = (keys.length - waiting.length) / keys.length;
+  say(`${message} (${keys.length - waiting.length}/${keys.length})`);
 }
 
 /** 한 번에 하나만 돌게 하고, 끝나면 결과를 브라우저에 남긴다. */
@@ -140,63 +191,141 @@ async function work(job) {
   try {
     await job(controller.signal);
   } catch (error) {
+    finish();
     if (error.status === 401) {
       fieldError("code", error.message);
       say("");
-    } else say(error.message, true);
+      $("code").focus();
+    } else say(error.message, !error.cancelled);
     return;
-  } finally {
-    busy(false);
-    controller = null;
-    render();
   }
-  const failed = STEPS.filter((key) => key in run.states && run.states[key] !== "done").length;
-  say(failed ? `${failed}개 항목을 만들지 못했습니다. 아래에서 그 항목만 다시 만들 수 있습니다.` : "모두 만들었습니다.", failed > 0);
+  finish();
+  const failed = failures();
+  say(failed.length ? `만들지 못한 항목: ${failed.map((key) => STEP_LABELS[key]).join(", ")}` : "모두 만들었습니다.", failed.length > 0);
+  // 이름은 나머지의 기준이라 이름만 다시 만들 수 없다.
+  $("retry-all").hidden = !failed.length || failed.includes("names");
   if (Object.keys(run.values).length) await remember(run);
+}
+
+function finish() {
+  controller = null;
+  busy(false);
+  render();
+}
+
+function scrollToResult() {
+  $("hero-name").focus({ preventScroll: true });
+  $("result").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+/** 이름이 정해진 뒤의 단계들. 로고에는 컬러도 필요하다. */
+function makeRest(signal, keys) {
+  const logos = () => Promise.all(keys.filter((key) => key.startsWith("logo")).map((key) => step(key, signal)));
+  return Promise.all([
+    keys.includes("colors") ? step("colors", signal).then(logos) : logos(),
+    ...["slogans", "story", "competitors"].filter((key) => keys.includes(key)).map((key) => step(key, signal)),
+  ]);
+}
+
+const waiting = (keys) => Object.fromEntries(keys.map((key) => [key, "wait"]));
+
+/** 아무것도 만들기 전에 취소했을 때 이전 화면으로 돌아간다. */
+function undoCancelled(restore) {
+  restore();
+  throw Object.assign(new ServerError("취소했습니다."), { cancelled: true });
 }
 
 async function start() {
   const brief = readForm();
   if (!checkForm(brief)) return;
-  const previous = run?.sample ? null : run;
+  const previous = run?.sample ? mine : run;
+  note("");
   await work(async (signal) => {
     say("접속 암호를 확인하고 있습니다.");
     const { models } = await post("login", {}, signal);
     try { localStorage.setItem("brand-code", $("code").value); } catch { /* 저장이 막힌 브라우저 */ }
     $("forget").hidden = false;
     const keys = STEPS.filter((key) => key !== "competitors" || brief.competitors.length);
-    run = { brief, models, createdAt: new Date().toISOString(), values: {}, states: Object.fromEntries(keys.map((key) => [key, "wait"])) };
+    const version = { values: {}, states: waiting(keys) };
+    run = { brief, models, createdAt: new Date().toISOString(), picked: 0, versions: { 0: version }, ...version };
     render();
-    $("result").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    // 이름이 정해져야 나머지가 같은 브랜드를 가리키고, 로고에는 컬러도 필요하다.
+    scrollToResult();
     await step("names", signal);
-    await Promise.all([
-      step("slogans", signal),
-      step("story", signal),
-      step("colors", signal).then(() => Promise.all(["logo1", "logo2", "logo3"].map((key) => step(key, signal)))),
-      ...(brief.competitors.length ? [step("competitors", signal)] : []),
-    ]);
-    // 아무것도 만들기 전에 취소했으면 이전 결과를 되돌려 놓는다.
-    if (signal.aborted && !Object.keys(run.values).length) {
-      run = previous;
-      throw new ServerError("취소했습니다.");
-    }
+    await makeRest(signal, keys.slice(1));
+    if (signal.aborted && !Object.keys(run.values).length) undoCancelled(() => { run = previous; });
+    mine = null;
   });
 }
 
-function retry(key) {
-  if (!$("code").value) {
-    fieldError("code", "접속 암호를 적어 주세요.");
-    $("code").focus();
+/** 다른 이름을 고른다. 이름과 컬러는 그대로 두고 나머지를 새로 만든다. 전에 만든 이름이면 바로 보여 준다. */
+async function pick(index) {
+  const previous = run.picked;
+  const use = (i) => { run.picked = i; Object.assign(run, run.versions[i]); };
+  if (run.versions[index]) {
+    use(index);
+    say("");
+    render();
+    scrollToResult();
+    await remember(run);
     return;
   }
-  work((signal) => step(key, signal));
+  if (!needCode()) return;
+  const { names, colors } = run.values;
+  const keys = Object.keys(run.states).filter((key) => key !== "names" && !(key === "colors" && colors));
+  const values = colors ? { names, colors } : { names };
+  run.versions[index] = { values, states: { names: "done", ...(colors && { colors: "done" }), ...waiting(keys) } };
+  const count = Object.keys(values).length;
+  use(index);
+  render();
+  scrollToResult();
+  await work(async (signal) => {
+    const giveUp = () => { use(previous); delete run.versions[index]; };
+    try {
+      await post("login", {}, signal);
+    } catch (error) {
+      giveUp();
+      throw error;
+    }
+    await makeRest(signal, keys);
+    if (signal.aborted && Object.keys(values).length === count) undoCancelled(giveUp);
+  });
+}
+
+function needCode() {
+  if ($("code").value) return true;
+  fieldError("code", "접속 암호를 적어 주세요.");
+  $("code").focus();
+  return false;
+}
+
+function retry(keys) {
+  if (needCode()) work((signal) => makeRest(signal, keys));
 }
 
 /* ---------- 결과 화면 ---------- */
+/** 배경색 위에서 더 또렷한 글자색을 고른다. 검정과 흰색 중 나은 쪽은 어떤 배경에서도 대비가 4.5:1을 넘는다. */
 function ink(hex) {
-  const [red, green, blue] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return red * 0.299 + green * 0.587 + blue * 0.114 > 150 ? "#1A1A1A" : "#FFFFFF";
+  const [red, green, blue] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722 > 0.179 ? "#000000" : "#FFFFFF";
+}
+
+/** 버튼을 만든다. key는 화면을 다시 그린 뒤에도 키보드 위치를 찾는 데 쓴다. */
+function button(key, text, act, { label, className = "link", disabled = false } = {}) {
+  const node = el("button", { type: "button", className, textContent: text, disabled });
+  node.dataset.key = key;
+  if (label) node.setAttribute("aria-label", label);
+  node.addEventListener("click", () => act(node));
+  return node;
+}
+
+function copyButton(key, text, label) {
+  return button(key, "복사", async (node) => {
+    let done = true;
+    try { await navigator.clipboard.writeText(text); } catch { done = false; }
+    node.textContent = done ? "복사됨" : "복사 안 됨";
+    setTimeout(() => { node.textContent = "복사"; }, 1500);
+  }, { label });
 }
 
 /** 기다리는 중이거나 실패한 단계의 안내. 다 됐으면 null. */
@@ -208,23 +337,35 @@ function pending(key) {
   if (key === "names") {
     nodes.push(el("p", { className: "muted", textContent: "이름 없이 만든 결과입니다. 이름까지 넣으려면 위에서 브랜드 만들기를 다시 눌러 주세요." }));
   } else {
-    const again = el("button", { type: "button", className: "secondary", textContent: "다시 만들기", disabled: Boolean(controller) });
-    again.addEventListener("click", () => retry(key));
-    nodes.push(again);
+    nodes.push(button(`retry-${key}`, "다시 만들기", () => retry([key]),
+      { label: `${STEP_LABELS[key]} 다시 만들기`, className: "secondary", disabled: Boolean(controller) }));
   }
   return nodes;
 }
 
 const show = (id, key, make) => $(id).replaceChildren(...(pending(key) ?? make(run.values[key])));
 
+/** 다시 그리면 누르던 버튼이 사라지므로, 같은 버튼이나 그 항목의 제목으로 키보드 위치를 되돌린다. */
 function render() {
+  const active = document.activeElement;
+  const key = active?.dataset.key;
+  const section = active?.closest("#result section");
+  draw();
+  showProgress();
+  if (!key || active.isConnected) return;
+  const same = document.querySelector(`[data-key="${key}"]:not(:disabled)`);
+  (same ?? section?.querySelector("h3"))?.focus({ preventScroll: true });
+}
+
+function draw() {
   $("result").hidden = !run;
   if (!run) return;
   const { values, states, brief } = run;
-  const name = values.names?.[0];
+  const name = pickedName();
   const main = values.colors?.main.hex;
 
   $("sample-note").hidden = !run.sample;
+  $("back").hidden = !mine;
   $("hero").style.setProperty("--brand", main ?? "");
   $("hero").style.setProperty("--on-brand", main ? ink(main) : "");
   $("hero-sub").textContent = name ? name.english : brief.industry;
@@ -237,46 +378,54 @@ function render() {
   }));
 
   show("names", "names", (names) => [el("ul", { className: "names" }, ...names.map((item, i) => el("li", {},
-    el("div", {}, el("strong", { textContent: item.korean }), ...(i ? [] : [el("span", { className: "badge", textContent: "선택" })]),
-      el("span", { textContent: item.english })),
-    el("p", { textContent: item.meaning }))))]);
-  show("slogans", "slogans", (slogans) => [el("ul", {}, ...slogans.map((slogan) => el("li", { textContent: slogan })))]);
+    el("div", {}, el("strong", { textContent: item.korean }), el("span", { textContent: item.english })),
+    el("p", { textContent: item.meaning }),
+    ...nameAction(item, i)))),
+  ...(run.sample ? [] : [el("p", { className: "help", textContent: "다른 이름을 고르면 컬러는 그대로 두고 나머지를 새로 만듭니다. 이미 만든 결과는 남습니다." })])]);
+  show("slogans", "slogans", (slogans) => [el("ul", {}, ...slogans.map((slogan, i) => el("li", {}, el("span", { textContent: slogan }),
+    copyButton(`copy-slogan${i}`, slogan, `슬로건 ${i + 1} 복사`))))]);
   show("story", "story", (story) => [el("p", { className: "body", textContent: story }),
-    el("p", { className: "help", textContent: `${[...story].length}자` })]);
+    el("div", { className: "row" }, el("span", { className: "help", textContent: `${[...story].length}자` }), copyButton("copy-story", story, "브랜드 스토리 복사"))]);
   show("colors", "colors", showColors);
   $("logos").replaceChildren(...LOGOS.map(showLogo));
-  $("competitors-box").hidden = !("competitors" in states);
+  for (const node of [$("s-competitors"), document.querySelector('a[href="#s-competitors"]')]) node.hidden = !("competitors" in states);
   if ("competitors" in states) show("analysis", "competitors", showAnalysis);
-  $("save-json").disabled = Boolean(controller);
+  $("save-all").disabled = Boolean(controller);
+}
+
+function nameAction(item, i) {
+  if (i === run.picked) return [el("span", { className: "badge", textContent: "지금 보는 이름" })];
+  if (run.sample) return [];
+  const made = Boolean(run.versions[i]);
+  return [button(`pick-${i}`, made ? "결과 보기" : "이 이름으로 만들기", () => pick(i),
+    { label: `${item.korean}, ${made ? "결과 보기" : "이 이름으로 만들기"}`, className: "secondary", disabled: Boolean(controller) })];
 }
 
 const palette = (colors) => [["메인", colors.main], ...colors.sub.map((color) => ["서브", color])];
 
 function showColors(colors) {
   const list = el("ul", { className: "palette" }, ...palette(colors).map(([role, color]) => {
-    const item = el("li", {}, el("span", { textContent: role }), el("b", { textContent: color.hex }), el("span", { textContent: color.name }));
+    const item = el("li", {}, el("span", { textContent: role }), el("b", { textContent: color.hex }), el("span", { textContent: color.name }),
+      copyButton(`copy-${color.hex}`, color.hex, `${color.hex} 복사`));
     item.style.background = color.hex;
     item.style.color = ink(color.hex);
     return item;
   }));
   list.style.setProperty("--subs", colors.sub.length);
-  const save = el("button", { type: "button", className: "link", textContent: "PNG 저장" });
-  save.addEventListener("click", async () => download(await drawPalette(colors), "color_palette.png"));
+  const save = button("save-colors", "PNG 저장", async () => download(await drawPalette(colors), "color_palette.png"), { label: "컬러 팔레트 PNG 저장" });
   return [list, el("ul", { className: "reasons" }, ...palette(colors).map(([, color]) => el("li", { textContent: `${color.name}: ${color.reason}` }))), save];
 }
 
+const urls = new Map();
 function showLogo(label, i) {
   const key = `logo${i + 1}`;
   const nodes = pending(key);
   if (nodes) return el("div", {}, el("div", { className: "frame" }, ...nodes.slice(0, 1)), el("div", { className: "row" }, el("span", { textContent: label }), ...nodes.slice(1)));
   const blob = run.values[key];
   // 다시 그릴 때마다 주소를 새로 만들지 않도록 기억해 둔다.
-  run.urls ??= {};
-  run.urls[key] ??= URL.createObjectURL(blob);
-  const save = el("button", { type: "button", className: "link", textContent: "PNG 저장" });
-  save.setAttribute("aria-label", `${label} 로고 PNG 저장`);
-  save.addEventListener("click", async () => download(blob.type === "image/png" ? blob : await toPng(blob), `logo_0${i + 1}.png`));
-  return el("div", {}, el("div", { className: "frame" }, el("img", { src: run.urls[key], alt: `${label} 로고 시안` })),
+  if (!urls.has(blob)) urls.set(blob, URL.createObjectURL(blob));
+  const save = button(`save-${key}`, "PNG 저장", () => download(blob, `logo_0${i + 1}.png`), { label: `${label} 로고 PNG 저장` });
+  return el("div", {}, el("div", { className: "frame" }, el("img", { src: urls.get(blob), alt: `${label} 로고 시안` })),
     el("div", { className: "row" }, el("span", { textContent: label }), save));
 }
 
@@ -299,7 +448,7 @@ function download(blob, name) {
 }
 
 async function drawPalette(colors) {
-  const name = run.values.names?.[0];
+  const name = pickedName();
   const parts = palette(colors);
   const unit = 1600 / (parts.length + 1);
   const canvas = el("canvas", { width: 1600, height: 720 });
@@ -326,13 +475,13 @@ async function drawPalette(colors) {
 }
 
 /** 파이썬 본체의 brand_result.json과 같은 모양으로 저장한다. */
-function saveJson() {
+function resultJson() {
   const { values, states, brief, models, createdAt, sample } = run;
   const errors = Object.entries(states).filter(([, state]) => state !== "done").map(([key, message]) => ({ step: key, message }));
   const result = {
     ...(sample && { sample: true }),
     created_at: createdAt, models, brief,
-    names: values.names ?? null, selected_name: values.names?.[0] ?? null,
+    names: values.names ?? null, selected_name: pickedName(),
     slogans: values.slogans ?? null, story: values.story ?? null, colors: values.colors ?? null,
     competitor_analysis: values.competitors ?? null,
     files: {
@@ -341,7 +490,16 @@ function saveJson() {
     },
     errors,
   };
-  download(new Blob([`${JSON.stringify(result, null, 2)}\n`], { type: "application/json" }), "brand_result.json");
+  return new Blob([`${JSON.stringify(result, null, 2)}\n`], { type: "application/json" });
+}
+
+/** 글, 팔레트, 로고를 ZIP 하나로 저장한다. 파일 이름은 파이썬 본체의 출력 폴더와 같다. */
+async function saveAll() {
+  const { values } = run;
+  const files = [{ name: "brand_result.json", blob: resultJson() }];
+  if (values.colors) files.push({ name: "color_palette.png", blob: await drawPalette(values.colors) });
+  for (const i of [1, 2, 3]) if (values[`logo${i}`]) files.push({ name: `logo_0${i}.png`, blob: values[`logo${i}`] });
+  download(await makeZip(files), `${(pickedName()?.english ?? "").replace(/[^A-Za-z0-9]+/g, "") || "my"}_brand.zip`);
 }
 
 /** 마지막 결과를 브라우저(IndexedDB)에 남겨 새로 고쳐도 보이게 한다. 막힌 브라우저에서는 그냥 넘어간다. */
@@ -359,13 +517,21 @@ function store(mode, act) {
     } catch { resolve(null); }
   });
 }
-const remember = ({ urls, ...saved }) => store("readwrite", (results) => results.put(saved, "last"));
+const remember = (result) => store("readwrite", (results) => results.put(result, "last"));
 
 /* ---------- 시작 ---------- */
 $("form").addEventListener("submit", (event) => { event.preventDefault(); if (!controller) start(); });
 $("cancel").addEventListener("click", () => controller?.abort());
-$("fill").addEventListener("click", () => { writeForm(EXAMPLE); $("industry").focus(); });
-$("save-json").addEventListener("click", saveJson);
+$("close").addEventListener("click", () => say(""));
+$("retry-all").addEventListener("click", () => retry(failures()));
+$("fill").addEventListener("click", () => replaceForm(EXAMPLE, "예시 브리프를 넣었습니다."));
+$("undo").addEventListener("click", () => { writeForm(before); note("이전 내용으로 되돌렸습니다."); $("industry").focus(); });
+$("save-all").addEventListener("click", saveAll);
+$("back").addEventListener("click", () => { run = mine; mine = null; render(); scrollToResult(); });
+for (const field of ["industry", "target", "keywords", "competitors", "code"]) {
+  // 오류를 고치기 시작하면 빨간 표시를 바로 지운다.
+  $(field).addEventListener("input", () => { if (!$(`${field}-error`).hidden) fieldError(field); });
+}
 $("forget").addEventListener("click", () => {
   try { localStorage.removeItem("brand-code"); } catch { /* 저장이 막힌 브라우저 */ }
   $("code").value = "";
@@ -377,23 +543,30 @@ $("file").addEventListener("change", async () => {
   $("file").value = "";
   if (!file) return;
   try {
-    const brief = JSON.parse(await file.text());
-    if (!brief || typeof brief !== "object" || Array.isArray(brief)) throw new Error();
-    writeForm(brief);
-    say(`${file.name}을 불러왔습니다.`);
+    const data = JSON.parse(await file.text());
+    const isText = (value) => typeof value === "string" && value.trim() !== "";
+    const brief = Object.fromEntries(FIELDS.filter((field) => [data?.[field]].flat().some(isText))
+      .map((field) => [field, [data[field]].flat().filter(isText)]));
+    if (!Object.keys(brief).length) {
+      note(`${file.name}에서 브리프 항목을 찾지 못했습니다. industry, target, keywords가 있는 JSON인지 확인해 주세요.`);
+      return;
+    }
+    const missing = Object.entries({ industry: "업종", target: "타겟", keywords: "키워드" }).filter(([field]) => !brief[field]).map(([, label]) => label);
+    replaceForm(brief, missing.length ? `파일을 불러왔지만 ${missing.join(", ")} 항목이 없습니다. 직접 적어 주세요.` : "파일을 불러왔습니다.");
   } catch {
-    say("브리프 파일이 JSON 형식에 맞지 않습니다.", true);
+    note(`${file.name}은 JSON 형식에 맞지 않습니다.`);
   }
 });
 $("sample").addEventListener("click", async () => {
   try {
     const sample = await (await fetch("sample/sample.json")).json();
     for (const i of [1, 2, 3]) sample.values[`logo${i}`] = await (await fetch(`sample/logo_0${i}.png`)).blob();
-    run = { ...sample, sample: true, states: Object.fromEntries(STEPS.map((key) => [key, "done"])) };
+    if (controller) return;
+    if (run && !run.sample) mine = run;
+    run = { ...sample, sample: true, picked: 0, states: Object.fromEntries(STEPS.map((key) => [key, "done"])) };
     say("");
     render();
-    $("hero-name").focus({ preventScroll: true });
-    $("result").scrollIntoView();
+    scrollToResult();
   } catch {
     say("예시 결과를 불러오지 못했습니다.", true);
   }
@@ -401,9 +574,11 @@ $("sample").addEventListener("click", async () => {
 
 try { $("code").value = localStorage.getItem("brand-code") ?? ""; } catch { /* 저장이 막힌 브라우저 */ }
 $("forget").hidden = !$("code").value;
+if (matchMedia("(max-width: 560px)").matches) $("more").open = false;
 const saved = await store("readonly", (results) => results.get("last"));
 if (saved && !run && !controller) {
-  run = saved;
+  // 이름 고르기가 생기기 전에 저장된 결과도 열 수 있게 한다.
+  run = { picked: 0, versions: { 0: { values: saved.values, states: saved.states } }, ...saved };
   writeForm(run.brief);
   render();
 }
