@@ -1,0 +1,11 @@
+{
+  "intro": "Design a professional brand logo.",
+  "styles": [
+    "Symbol mark only: one simple abstract icon that expresses the keywords. No letters or words at all.",
+    "Combination mark: a simple icon above the brand name.",
+    "Wordmark: only the brand name in custom lettering, with one letter subtly shaped by a keyword."
+  ],
+  "name_rule": "The only text in the image is the brand name, spelled exactly \"[[NAME]]\".",
+  "color_rule": "Colors: [[MAIN]] as the main color, [[SUB]] as accents. Never draw color codes as text.",
+  "outro": "Flat vector look, clean shapes, centered on a plain white background, generous margin. No mockup, no watermark, no slogan. Do not imitate any existing brand logo."
+}

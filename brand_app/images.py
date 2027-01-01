@@ -1,6 +1,7 @@
 """컬러 팔레트와 로고 시안을 PNG로 저장한다."""
 
 import io
+import json
 from pathlib import Path
 
 import matplotlib
@@ -16,11 +17,7 @@ from .errors import APIError
 
 FONT = FontProperties(fname=ROOT / "fonts" / "NanumGothic-Regular.ttf")
 
-LOGO_STYLES = [
-    "Symbol mark only: one simple abstract icon that expresses the keywords. No letters or words at all.",
-    "Combination mark: a simple icon above the brand name.",
-    "Wordmark: only the brand name in custom lettering, with one letter subtly shaped by a keyword.",
-]
+LOGO = json.loads((ROOT / "prompts" / "logo.json").read_text(encoding="utf-8"))
 
 
 def _ink(hex_code: str) -> str:
@@ -56,16 +53,14 @@ def _sized(size: int) -> FontProperties:
 
 def logo_prompt(brief: dict, name: dict | None, colors: dict | None, index: int) -> str:
     # 이름 생성이 실패했으면 글자가 필요한 로고 대신 심벌만 그린다.
-    style = LOGO_STYLES[index] if name else LOGO_STYLES[0] + f" Direction {index + 1}, different from other drafts."
-    lines = ["Design a professional brand logo.", f"Style: {style}", "Brand brief (Korean):", describe(brief)]
+    style = LOGO["styles"][index] if name else f"{LOGO['styles'][0]} Direction {index + 1}, different from other drafts."
+    lines = [LOGO["intro"], f"Style: {style}", "Brand brief (Korean):", describe(brief)]
     if name and index > 0:
-        lines.append(f'The only text in the image is the brand name, spelled exactly "{name["english"]}".')
+        lines.append(LOGO["name_rule"].replace("[[NAME]]", name["english"]))
     if colors:
         codes = ", ".join(color["hex"] for color in colors["sub"])
-        lines.append(f"Colors: {colors['main']['hex']} as the main color, {codes} as accents. Never draw color codes as text.")
-    lines.append("Flat vector look, clean shapes, centered on a plain white background, generous margin. "
-                 "No mockup, no watermark, no slogan. Do not imitate any existing brand logo.")
-    return "\n".join(lines)
+        lines.append(LOGO["color_rule"].replace("[[MAIN]]", colors["main"]["hex"]).replace("[[SUB]]", codes))
+    return "\n".join([*lines, LOGO["outro"]])
 
 
 def save_png(content: bytes, path: Path) -> None:
