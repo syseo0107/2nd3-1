@@ -21,9 +21,10 @@ LOGO = json.loads((ROOT / "prompts" / "logo.json").read_text(encoding="utf-8"))
 
 
 def _ink(hex_code: str) -> str:
-    """배경색 위에서 더 잘 읽히는 글자색을 고른다."""
-    red, green, blue = (int(hex_code[i:i + 2], 16) for i in (1, 3, 5))
-    return "#1A1A1A" if red * 0.299 + green * 0.587 + blue * 0.114 > 150 else "#FFFFFF"
+    """배경색 위에서 더 또렷한 글자색을 고른다. 검정과 흰색 중 나은 쪽은 대비가 늘 4.5:1을 넘는다."""
+    light = [int(hex_code[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    red, green, blue = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in light]
+    return "#000000" if red * 0.2126 + green * 0.7152 + blue * 0.0722 > 0.179 else "#FFFFFF"
 
 
 def save_palette(colors: dict, title: str, path: Path) -> None:
