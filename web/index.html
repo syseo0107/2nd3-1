@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="브랜드 브리프를 적으면 이름, 슬로건, 스토리, 컬러, 로고 시안을 한 화면에 만들어 줍니다.">
+<meta property="og:title" content="브랜드 아이덴티티 생성기">
+<meta property="og:description" content="브랜드 브리프를 적으면 이름, 슬로건, 스토리, 컬러, 로고 시안을 한 화면에 만들어 줍니다.">
+<title>브랜드 아이덴티티 생성기</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>브랜드 아이덴티티 생성기</h1>
+    <p>브리프를 적으면 이름, 슬로건, 스토리, 컬러, 로고 시안을 만듭니다.</p>
+  </header>
+  <noscript><p class="notice">이 페이지는 자바스크립트를 켜야 쓸 수 있습니다.</p></noscript>
+
+  <form id="form" novalidate>
+    <!-- 만드는 동안에는 fieldset을 통째로 잠가 값이 중간에 바뀌지 않게 한다. -->
+    <fieldset id="fields">
+      <legend>브랜드 브리프</legend>
+      <div class="tools">
+        <button type="button" id="fill" class="link">예시 브리프 넣기</button>
+        <label class="link file">JSON 파일 불러오기<input id="file" type="file" accept=".json,application/json"></label>
+      </div>
+      <div class="grid">
+        <div><label for="industry">업종 <em>필수</em></label>
+          <input id="industry" maxlength="200" placeholder="예: 친환경 화장품" aria-describedby="industry-error"><p id="industry-error" class="field-error" hidden></p></div>
+        <div><label for="target">타겟 <em>필수</em></label>
+          <input id="target" maxlength="200" placeholder="예: 20-30대 여성" aria-describedby="target-error"><p id="target-error" class="field-error" hidden></p></div>
+        <div><label for="keywords">키워드 <em>필수</em></label>
+          <input id="keywords" maxlength="300" placeholder="쉼표로 나눠 적기. 예: 자연, 순수, 건강" aria-describedby="keywords-error"><p id="keywords-error" class="field-error" hidden></p></div>
+        <div><label for="tone">톤앤매너</label>
+          <input id="tone" maxlength="200" placeholder="예: 따뜻하고 신뢰감 있는"></div>
+        <div><label for="competitors">경쟁사</label>
+          <input id="competitors" maxlength="300" placeholder="적으면 경쟁사 분석도 합니다. 쉼표로 구분" aria-describedby="competitors-error"><p id="competitors-error" class="field-error" hidden></p></div>
+        <div><label for="notes">추가 요청사항</label>
+          <input id="notes" maxlength="500" placeholder="예: 이름은 짧고 발음하기 쉽게"></div>
+        <div><label for="code">접속 암호 <em>필수</em></label>
+          <input id="code" type="password" autocomplete="current-password" aria-describedby="code-error code-help"><p id="code-error" class="field-error" hidden></p>
+          <p id="code-help" class="help">운영자가 정한 암호입니다. 맞는 암호는 이 브라우저가 기억합니다.
+            <button type="button" id="forget" class="link" hidden>기억한 암호 지우기</button></p></div>
+      </div>
+    </fieldset>
+    <div class="actions">
+      <button id="submit">브랜드 만들기</button>
+      <button type="button" id="cancel" class="secondary" hidden>취소</button>
+      <button type="button" id="sample" class="secondary">예시 결과 보기</button>
+    </div>
+    <p id="status" role="status"></p>
+  </form>
+
+  <div id="result" hidden>
+    <p id="sample-note" class="notice" hidden>화면을 보여 주려고 직접 만든 예시입니다. AI가 만든 결과가 아닙니다.</p>
+    <section id="hero">
+      <p id="hero-sub"></p>
+      <h2 id="hero-name" tabindex="-1"></h2>
+      <p id="hero-slogan"></p>
+      <div id="hero-colors" aria-hidden="true"></div>
+    </section>
+    <section><h3>이름 후보</h3><div id="names"></div></section>
+    <section><h3>로고 시안</h3><div id="logos" class="logos"></div></section>
+    <section><h3>컬러 팔레트</h3><div id="colors"></div></section>
+    <div class="pair">
+      <section><h3>슬로건</h3><div id="slogans"></div></section>
+      <section><h3>브랜드 스토리</h3><div id="story"></div></section>
+    </div>
+    <section id="competitors-box"><h3>경쟁사 분석</h3><div id="analysis"></div></section>
+    <div class="actions"><button type="button" id="save-json" class="secondary">전체 결과 저장 (brand_result.json)</button></div>
+  </div>
+
+  <footer>
+    <p>모든 결과는 AI가 만든 시안입니다. 상표 등록 여부는 확인하지 않습니다.</p>
+    <p>브리프는 생성을 위해 AI 서버로 보냅니다. 이 페이지의 서버는 결과를 저장하지 않으며, 마지막 결과는 이 브라우저에만 남습니다.</p>
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
