@@ -2,6 +2,8 @@
 
 브랜드 브리프(JSON)를 입력하면 이름, 슬로건, 스토리, 컬러 팔레트, 로고 시안을 만들어 폴더에 저장하는 CLI 프로그램입니다. 텍스트는 LLM API로, 로고는 이미지 생성 API로 만듭니다.
 
+같은 일을 브라우저에서 하고 결과를 한 화면에서 보는 [웹페이지](https://2nd3-1.uxdbea.com)도 있습니다. 미션 본체는 `brand_generator.py`이고, 웹페이지는 결과를 확인하기 쉽게 더한 것입니다.
+
 ## 설치
 
 Python 3.10 이상이 필요합니다.
@@ -89,6 +91,29 @@ flowchart LR
 
 이름과 로고는 시안입니다. 상표 등록 여부는 확인하지 않습니다.
 
+## 웹페이지
+
+```mermaid
+flowchart LR
+  B["브라우저<br>web/"] -->|브리프와 접속 암호| W["Cloudflare Worker<br>worker/, API 키 보관"]
+  W --> T["LLM API"]
+  W --> I["이미지 생성 API"]
+```
+
+- "예시 결과 보기"는 접속 암호 없이 화면을 보여 줍니다. 예시는 직접 만든 자료이며 AI 결과가 아닙니다.
+- 지시문은 파이썬 본체와 같은 `prompts/` 파일을 씁니다. 답 검사 규칙은 `brand_app/generators.py`와 `worker/src/text.js`에 각각 있으므로, 한쪽을 고치면 다른 쪽도 고칩니다.
+- 이름을 먼저 만든 뒤 나머지를 동시에 요청합니다. 실패한 항목만 다시 만들 수 있습니다.
+- 결과는 서버에 저장하지 않습니다. 마지막 결과만 그 브라우저에 남습니다.
+- `main`에 푸시하면 Cloudflare가 자동으로 배포합니다.
+
+Worker `2nd3-1`에는 Secret 세 개가 필요합니다.
+
+| Secret | 값 |
+|---|---|
+| `AI_API_KEY` | Codyssey의 OpenAI 방식 키 |
+| `GEMINI_API_KEY` | Gemini API 키 |
+| `ACCESS_CODE` | 직접 정한 접속 암호. 남이 AI 사용량을 쓰지 못하게 막습니다 |
+
 ## 코드 구조
 
 | 파일 | 역할 |
@@ -97,8 +122,11 @@ flowchart LR
 | `brand_app/config.py` | 설정과 API 키 읽기 |
 | `brand_app/brief.py` | 브리프 읽기와 필수 항목 확인 |
 | `brand_app/api.py` | API 호출, 재시도, 오류 안내 |
-| `brand_app/generators.py` | 텍스트 지시문과 답 검사 |
+| `prompts/` | AI에게 보내는 지시문 |
+| `brand_app/generators.py` | 텍스트 생성과 답 검사 |
 | `brand_app/images.py` | 팔레트 그리기, 로고 지시문, PNG 저장 |
+| `web/` | 웹페이지 화면 |
+| `worker/` | 웹페이지 서버 |
 
 ## 테스트
 
