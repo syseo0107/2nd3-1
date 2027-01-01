@@ -5,3 +5,8 @@ config.json
 .venv/
 __pycache__/
 .pytest_cache/
+
+# 웹페이지 서버 로컬 실행
+.dev.vars
+.wrangler/
+node_modules/

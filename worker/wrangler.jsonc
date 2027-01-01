@@ -1,0 +1,21 @@
+// 웹페이지 설정. 화면(web/)과 서버(src/)를 Worker 하나로 배포한다.
+{
+  "name": "2nd3-1",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "../web", "run_worker_first": ["/api/*"] },
+  "routes": [{ "pattern": "2nd3-1.uxdbea.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "AI_BASE_URL": "https://copa.codyssey.kr/v1",
+    "AI_MODEL": "gpt-5.4-mini",
+    "IMAGE_BASE_URL": "https://generativelanguage.googleapis.com/v1beta",
+    "IMAGE_MODEL": "gemini-3.1-flash-image"
+  },
+  // AI_API_KEY, GEMINI_API_KEY, ACCESS_CODE는 여기에 적지 않고 대시보드에 Secret으로 등록한다.
+  "keep_vars": true,
+  // IP마다 1분에 40번까지. 접속 암호를 마구 넣어 보는 것도 함께 막는다.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "3101", "simple": { "limit": 40, "period": 60 } }],
+  "observability": { "enabled": true }
+}
