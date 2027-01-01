@@ -1,0 +1,7 @@
+# API 키가 들어가는 로컬 설정
+config.json
+.env
+
+.venv/
+__pycache__/
+.pytest_cache/
