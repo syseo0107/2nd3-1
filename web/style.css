@@ -100,6 +100,20 @@ body:has(#dock:not([hidden])) main { padding-bottom: 140px; }
 #slogans li:first-child { border-top: 0; padding-top: 0; }
 #slogans .link { flex: none; font-size: 16px; }
 #forget { display: flex; }
+.link.inline { display: inline; min-height: 0; font-size: inherit; line-height: inherit; }
+header .help { margin-left: 8px; }
+footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); }
+#past { padding: 14px 20px; }
+#past h2 { font-size: 15px; }
+#past .row > span > span { display: block; margin: 0; }
+#past li { border-top: 1px solid var(--line); padding: 8px 0; }
+#past button { flex: none; padding: 0 14px; }
+#past details { margin: 0; }
+#made-from { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 20px; margin: 0 0 16px; }
+#brief { padding-bottom: 16px; }
+#brief dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px 20px; margin-bottom: 14px; }
+#brief dt { font-size: 13px; color: var(--muted); }
+.again { display: flex; flex-wrap: wrap; gap: 0 20px; }
 #story .body { line-height: 1.8; }
 .rivals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; margin-bottom: 20px; }
 .rivals dt { font-size: 13px; color: var(--muted); margin-top: 8px; }
