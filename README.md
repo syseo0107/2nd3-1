@@ -15,16 +15,15 @@ pip install -r requirements.txt
 cp config.example.json config.json
 ```
 
-`config.json`에 API 키 두 개를 넣습니다. 이 파일은 `.gitignore`에 있어 GitHub에 올라가지 않습니다.
+`config.json`의 `api_key`에 Codyssey API의 OpenAI 방식 키를 넣습니다. 글과 로고를 이 키 하나로 만듭니다. 이 파일은 `.gitignore`에 있어 GitHub에 올라가지 않습니다.
 
-| 항목 | 넣을 키 | 환경변수로 넣을 때 |
-|---|---|---|
-| `text.api_key` | Codyssey API의 OpenAI 방식 키 | `AI_API_KEY` |
-| `image.api_key` | Gemini API 키 | `GEMINI_API_KEY` |
+파일에 적고 싶지 않으면 환경변수로 넣습니다. 둘 다 있으면 환경변수를 먼저 씁니다.
 
-- 둘 다 있으면 환경변수를 먼저 씁니다.
-- OpenAI 키를 쓰려면 `text.base_url`을 `https://api.openai.com/v1`로 바꿉니다.
-- Gemini 이미지 생성은 결제가 등록된 키가 필요할 수 있습니다. [요금표](https://ai.google.dev/gemini-api/docs/pricing)에서 확인합니다.
+```bash
+export AI_API_KEY="발급받은 키"
+```
+
+로고 모델은 `image_model`에서 바꿉니다. `gpt-image-2`가 기본값이고 `gemini-2.5-flash-image`도 쓸 수 있습니다.
 
 ## 실행
 
@@ -33,6 +32,8 @@ python brand_generator.py
 ```
 
 브리프 파일 경로(`brief.json`)를 입력하고, 출력 폴더를 입력합니다. 출력 폴더에서 그냥 엔터를 누르면 `./output`에 저장합니다.
+
+`output/` 폴더에 `brief.json`으로 실제 실행한 결과가 들어 있습니다.
 
 ### 브리프 항목
 
@@ -77,9 +78,8 @@ flowchart LR
 
 | 상황 | 프로그램의 대응 |
 |---|---|
-| 키가 둘 다 없음 | 넣을 곳을 알려 주고 끝냅니다 |
-| 키가 하나만 없음 | 먼저 알리고, 다른 키로 되는 단계는 진행합니다 |
-| 키가 잘못됨 | 어느 키인지 알려 줍니다 |
+| 키가 없음 | 넣을 곳을 알려 주고 끝냅니다 |
+| 키가 잘못됨 | 단계마다 확인할 곳을 알려 줍니다 |
 | 연결 끊김, 사용량 초과, 서버 오류 | 2초, 4초 뒤 다시 시도하고, 그래도 안 되면 다음 단계로 갑니다 |
 | 이름 생성 실패 | 브리프만으로 나머지를 만들고, 로고는 글자 없는 심벌만 그립니다 |
 | 브리프 파일이 없거나 형식이 틀림 | 이유를 알려 주고 경로를 다시 묻습니다 |
@@ -100,18 +100,17 @@ flowchart LR
   W --> I["이미지 생성 API"]
 ```
 
-- "예시 결과 보기"는 접속 암호 없이 화면을 보여 줍니다. 예시는 직접 만든 자료이며 AI 결과가 아닙니다.
+- "예시 결과 보기"는 접속 암호 없이 화면을 보여 줍니다. 예시는 `brief.json`으로 실제 실행한 결과(`output/`)입니다.
 - 지시문은 파이썬 본체와 같은 `prompts/` 파일을 씁니다. 답 검사 규칙은 `brand_app/generators.py`와 `worker/src/text.js`에 각각 있으므로, 한쪽을 고치면 다른 쪽도 고칩니다.
 - 이름을 먼저 만든 뒤 나머지를 동시에 요청합니다. 실패한 항목만 다시 만들 수 있습니다.
 - 결과는 서버에 저장하지 않습니다. 마지막 결과만 그 브라우저에 남습니다.
 - `main`에 푸시하면 Cloudflare가 자동으로 배포합니다.
 
-Worker `2nd3-1`에는 Secret 세 개가 필요합니다.
+Worker `2nd3-1`에는 Secret 두 개가 필요합니다.
 
 | Secret | 값 |
 |---|---|
 | `AI_API_KEY` | Codyssey의 OpenAI 방식 키 |
-| `GEMINI_API_KEY` | Gemini API 키 |
 | `ACCESS_CODE` | 직접 정한 접속 암호. 남이 AI 사용량을 쓰지 못하게 막습니다 |
 
 ## 코드 구조
